@@ -5,9 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       upstream_tag:
-        description: "Base n8n tag (e.g., latest or 1.64.0)"
+        description: "Base n8n tag (defaults to the Dockerfile version)"
         required: false
-        default: "latest"
   schedule:
     - cron: "0 3 * * 1"   # 毎週月曜 03:00 UTC に再ビルド（任意）
   push:
@@ -24,8 +23,14 @@ jobs:
 
       - name: Set tags
         id: meta
+        env:
+          REQUESTED_TAG: ${{ inputs.upstream_tag }}
         run: |
-          TAG="${{ github.event.inputs.upstream_tag || 'latest' }}"
+          TAG="${REQUESTED_TAG:-$(sed -n 's/^ARG UPSTREAM_TAG=//p' Dockerfile)}"
+          if [[ ! "$TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,123}$ ]]; then
+            echo 'Invalid n8n image tag' >&2
+            exit 1
+          fi
           echo "UPSTREAM_TAG=$TAG" >> $GITHUB_OUTPUT
           # 付与するタグ（latest固定＋ベース追従タグ）
           # 例: localworks/n8n:latest, localworks/n8n:n8n-1.64.0
